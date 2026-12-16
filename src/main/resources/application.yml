@@ -26,4 +26,4 @@ logging:
     org.springframework.cloud.gateway: DEBUG
 
 jwt:
-  secret: TvQjN6GJEjhGH7jD7Kx4lYBBgd9d1GOmjuVIvEWMhFE=
+  secret: ${JWT_SECRET}
