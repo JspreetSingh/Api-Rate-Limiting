@@ -1,17 +1,33 @@
+
 package com.example.API.Rate.Limiting.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
 
 import java.security.Key;
+import java.util.Base64;
 import java.util.Date;
 
+@Component
 public class JwtUtil {
 
-    private static final Key key = Keys.secretKeyFor(SignatureAlgorithm.HS256);
-    private static final long EXPIRATION = 1000 * 60 * 60; // 1 hour
+    @Value("${jwt.secret}")
+    private String secret;
 
-    public static String generateToken(String userId) {
+    private Key key;
+
+    private static final long EXPIRATION = 1000 * 60 * 60;
+
+    @PostConstruct
+    public void init() {
+        byte[] keyBytes = Base64.getDecoder().decode(secret);
+        this.key = Keys.hmacShaKeyFor(keyBytes);
+    }
+
+    public String generateToken(String userId) {
         return Jwts.builder()
                 .setSubject(userId)
                 .setIssuedAt(new Date())
@@ -20,7 +36,7 @@ public class JwtUtil {
                 .compact();
     }
 
-    public static String validateAndGetUserId(String token) {
+    public String validateAndGetUserId(String token) {
         Claims claims = Jwts.parserBuilder()
                 .setSigningKey(key)
                 .build()
