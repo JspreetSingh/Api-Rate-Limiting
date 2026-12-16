@@ -1,176 +1,89 @@
-🚀 API Rate Limiting with Spring Boot, Redis & JWT
+# API Rate Limiting with Spring Boot, Redis & JWT
 
-This project demonstrates API rate limiting using Spring Boot, Spring Security, JWT, and Redis.
-Rate limiting is applied per user (JWT-based) with a fixed window strategy.
+A distributed **Token Bucket** API rate limiter built with **Spring Boot 3**, **Redis (Lua scripting)**, and **JWT authentication**.
 
----------------------------------------------------------------------------------------------------------------------------------------
+## Features
 
-🛠 Tech Stack
+- **Token Bucket Rate Limiting:** Allows bursts up to `5` requests per user/endpoint, refilling `1` token every `12` seconds.
+- **Atomic Redis Lua Script:** Prevents race conditions under concurrent requests using `DefaultRedisScript` with `HMGET`, `HSET`, and a `600s` TTL.
+- **Per-User & Per-Path Isolation:** Tracks rate limits using `rate:<userId>:<path>` keys.
+- **JWT Authentication:** Issues and validates HS256-signed JWTs (`AuthController` + `JwtUtil`), enforcing rate limits per authenticated user in `RateLimitFilter`.
+- **Docker Support:** Includes `Dockerfile` and `docker-compose.yml` for running the app and Redis together.
+- **Automated Tests:** Unit tests (JUnit 5 + Mockito) and Redis integration tests.
 
-Java 17
+## Tech Stack
 
-Spring Boot 3.x
+- **Java 17** & **Spring Boot 3.2.2**
+- **Spring Web** & **Spring Security**
+- **Spring Data Redis**
+- **JJWT (`0.11.5`)**
+- **Redis 7**
+- **JUnit 5 & Mockito**
 
-Spring Security
+## How It Works
 
-JWT (JJWT)
+1. **Login (`POST /auth/login`):** Authenticates the user and returns a signed JWT.
+2. **Request Filtering (`RateLimitFilter`):** Intercepts incoming requests (skipping `/auth/**`), validates the `Authorization: Bearer <token>` header, and extracts the `userId`.
+3. **Rate Limit Check (`RateLimitService`):** Executes an atomic Lua script in Redis:
+   - Initializes a bucket with `5` tokens if none exists.
+   - Refills `1` token per `12` seconds elapsed (capped at `5`).
+   - Consumes `1` token and allows the request, or returns `429 Too Many Requests` when empty.
 
-Redis
+## Getting Started
 
-Docker / Docker Desktop
-
-Maven
-
-Postman
-
----------------------------------------------------------------------------------------------------------------------------------------
-
-📦 Features
-
-JWT-based authentication
-
-Redis-backed rate limiting
-
-Per-user & per-endpoint limits
-
-Servlet filter using OncePerRequestFilter
-
-Clean and extensible architecture
-
----------------------------------------------------------------------------------------------------------------------------------------
-
-📁 Project Structure (Important)
-
-src/main/java
-
- ├── controller        → AuthController
- 
- ├── security          → JwtUtil
- 
- ├── filter            → RateLimitFilter
- 
- ├── ratelimit         → RateLimitService
- 
- └── config            → SecurityConfig
-
- ---------------------------------------------------------------------------------------------------------------------------------------
-
- 🔽 Clone the Repository
-
-```
-git clone https://github.com/<your-username>/<your-repo-name>.git
-cd <your-repo-name>
+### Option 1: Run with Docker Compose
+```powershell
+docker compose up -d --build
 ```
 
- ---------------------------------------------------------------------------------------------------------------------------------------
+### Option 2: Run Locally with Maven
+1. Start Redis on `localhost:6379`:
+   ```powershell
+   docker run -d --name redis-server -p 6379:6379 redis:7-alpine
+   ```
+2. Run the Spring Boot application:
+   ```powershell
+   .\mvnw.cmd spring-boot:run
+   ```
 
-🐳 Prerequisite: Docker Desktop
+## API Endpoints
 
-Make sure Docker Desktop is installed and running.
-
-👉 Download: https://www.docker.com/products/docker-desktop/
-
-Verify:
-```
-docker --version
-```
- ---------------------------------------------------------------------------------------------------------------------------------------
-
-🧠 Start Redis using Docker
-
-Run Redis container:
-```
-docker run -d \
-  --name redis-rate-limit \
-  -p 6379:6379 \
-  redis
-```
-
-Verify Redis is running:
-```
-docker ps
-```
- ---------------------------------------------------------------------------------------------------------------------------------------
- 
-⚙️ Application Configuration
-application.properties
-
-```
-spring.main.web-application-type=servlet
-
-spring.redis.host=localhost
-spring.redis.port=6379
-```
-
- ---------------------------------------------------------------------------------------------------------------------------------------
-
-▶️ Run the Application
-
-Using Maven:
-```
-mvn clean spring-boot:run
-```
-
-Or from IDE:
-
-```
-Run ApiRateLimitingApplication.java
-```
- ---------------------------------------------------------------------------------------------------------------------------------------
-
-🔐 API Endpoints
-1️⃣ Login (Generate JWT)
-POST
-```
-http://localhost:8080/auth/login
-```
-Body
-```
+### 1. Login
+`POST http://localhost:8080/auth/login`
+```json
 {
   "username": "user1",
   "password": "password123"
 }
 ```
-✅ Response:
-```
+Returns:
+```json
 {
-  "token": "eyJhbGciOiJIUzI1NiJ9..."
+  "token": "<jwt-token>"
 }
 ```
- ---------------------------------------------------------------------------------------------------------------------------------------
 
-❌ Rate Limit Exceeded Response
+### 2. Test Protected & Rate-Limited Endpoint
+`GET http://localhost:8080/test`  
+Header: `Authorization: Bearer <jwt-token>`
 
-After 5 requests:
+Returns `200 OK`:
+```json
+{
+  "message": "JWT is valid!",
+  "username": "user1",
+  "timestamp": "2026-12-16T15:07:06.468Z"
+}
 ```
-HTTP 429 Too Many Requests
-```
- ---------------------------------------------------------------------------------------------------------------------------------------
+Sending more than 5 requests within 12 seconds returns **`429 Too Many Requests`**.
 
-🧠 Important Notes
+## Running Tests
 
-JWT secret is generated at runtime (tokens reset on restart)
-
-Redis must be running before starting the app
-
-Rate limiting is applied before controller execution
- ---------------------------------------------------------------------------------------------------------------------------------------
-
-🚀 Future Improvements
-
-Sliding window / token bucket algorithm
-
-Role-based rate limits
-
-Rate-limit response headers
-
-Distributed gateway-based rate limiting
-
- ---------------------------------------------------------------------------------------------------------------------------------------
-
-👨‍💻 Author
-
-Jaspreet Singh
-Backend Developer | Java | Spring Boot | Redis
-
-Refresh tokens
+- **Unit tests** (`RateLimitServiceTest`, `RateLimitFilterTest`):
+  ```powershell
+  .\mvnw.cmd test -Dtest=RateLimitServiceTest,RateLimitFilterTest
+  ```
+- **Redis integration tests** *(requires Redis running on `localhost:6379`)*:
+  ```powershell
+  .\mvnw.cmd test -Dtest=RateLimitServiceIntegrationTest
+  ```
